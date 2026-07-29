@@ -1,0 +1,1747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no">
+<title>harish@cloud:~$ — Harish Kumar S | Cloud &amp; DevOps Engineer</title>
+<meta name="description" content="Harish Kumar S — Cloud & DevOps Engineer. An interactive Linux-terminal portfolio with a real virtual filesystem. Type 'help' to begin.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' fill='%23090909'/%3E%3Ctext x='50' y='68' font-size='60' text-anchor='middle' fill='%2339d97a' font-family='monospace'%3E_%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,100..800;1,100..800&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   MODULE: DESIGN TOKENS
+   ===================================================================== */
+:root{
+  --bg:            #090909;
+  --bg-raised:     #0f1210;
+  --bg-panel:      #0c0f0d;
+  --border:        #1c2620;
+  --border-soft:   #151b17;
+
+  --green:         #39d97a;
+  --green-dim:     #1f7a48;
+  --green-glow:    rgba(57,217,122,0.35);
+  --cyan:          #5ce1e6;
+  --purple:        #b892ff;
+  --red:           #ff5c5c;
+  --yellow:        #f3d768;
+  --white:         #eafff2;
+  --muted:         #6b8f7c;
+
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', 'Fira Code', Menlo, Consolas, monospace;
+  --radius: 3px;
+  --scanline-op: 0.03;
+}
+[data-theme="blue"]{
+  --green:#5ce1e6; --green-dim:#1c6e73; --green-glow:rgba(92,225,230,0.35);
+  --cyan:#7ea6ff; --purple:#b892ff;
+}
+[data-theme="amber"]{
+  --green:#f3b34c; --green-dim:#8a611f; --green-glow:rgba(243,179,76,0.32);
+  --cyan:#f3d768; --purple:#ff9d5c;
+}
+
+*,*::before,*::after{ box-sizing:border-box; }
+html,body{ height:100%; }
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--green);
+  font-family:var(--font-mono);
+  font-size:16.5px;
+  line-height:1.68;
+  letter-spacing:0.15px;
+  word-spacing:0.5px;
+  overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+::selection{ background:var(--green); color:var(--bg); }
+::-webkit-scrollbar{ width:10px; }
+::-webkit-scrollbar-track{ background:var(--bg); }
+::-webkit-scrollbar-thumb{ background:var(--border); border-radius:5px; }
+::-webkit-scrollbar-thumb:hover{ background:var(--green-dim); }
+
+a{ color:var(--cyan); text-decoration:none; border-bottom:1px dotted var(--green-dim); }
+a:hover{ color:var(--white); border-bottom-color:var(--cyan); }
+
+.crt-overlay{
+  position:fixed; inset:0; pointer-events:none; z-index:50; mix-blend-mode:overlay;
+  background:repeating-linear-gradient(
+    to bottom, rgba(255,255,255,var(--scanline-op)) 0px,
+    rgba(255,255,255,var(--scanline-op)) 1px,
+    transparent 1px, transparent 3px
+  );
+  opacity:.5;
+}
+.vignette{
+  position:fixed; inset:0; pointer-events:none; z-index:49;
+  background:radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 130%);
+}
+
+/* =====================================================================
+   MODULE: BOOT SCREEN
+   ===================================================================== */
+#boot-screen{ position:fixed; inset:0; z-index:100; background:var(--bg); color:var(--green); padding:6vh 6vw; font-size:13.5px; overflow:hidden; }
+#boot-log{ white-space:pre-wrap; word-break:break-word; }
+.boot-line{ opacity:0; animation:fadeIn .12s ease forwards; }
+@keyframes fadeIn{ to{ opacity:1; } }
+.boot-ok{ color:var(--green); }
+.boot-tag{ color:var(--cyan); }
+.boot-warn{ color:var(--yellow); }
+.boot-dim{ color:var(--muted); }
+.boot-bar-track{ display:inline-block; width:220px; height:8px; border:1px solid var(--border); vertical-align:middle; margin:0 8px; position:relative; }
+.boot-bar-fill{ position:absolute; inset:1px; width:0%; background:var(--green); box-shadow:0 0 8px var(--green-glow); transition:width .18s linear; }
+#boot-skip{ position:absolute; bottom:5vh; right:6vw; color:var(--muted); font-size:12px; border:1px solid var(--border); padding:6px 12px; border-radius:var(--radius); cursor:pointer; background:transparent; font-family:var(--font-mono); }
+#boot-skip:hover{ color:var(--green); border-color:var(--green-dim); }
+#boot-screen.hidden{ display:none; }
+#boot-log pre.ascii{ max-width:100%; overflow-x:auto; }
+@media (max-width:640px){
+  #boot-log pre.ascii{ font-size:6px !important; line-height:1.15; }
+}
+
+/* fake SSH login block, rendered inline in the boot log after the boot steps */
+.ssh-line{ opacity:0; animation:fadeIn .15s ease forwards; }
+.ssh-cursor{ display:inline-block; width:8px; height:14px; background:var(--green); vertical-align:middle; margin-left:2px; animation:sshBlink 1s step-end infinite; }
+@keyframes sshBlink{ 0%,100%{ opacity:1; } 50%{ opacity:0; } }
+
+/* =====================================================================
+   MODULE: TERMINAL SHELL
+   ===================================================================== */
+#terminal{ height:100vh; width:100vw; display:flex; flex-direction:column;
+  background: radial-gradient(1200px 800px at 50% -10%, rgba(57,217,122,0.06), transparent 60%), var(--bg); }
+
+.titlebar{ flex:0 0 auto; display:flex; align-items:center; gap:10px; padding:10px 16px;
+  background:var(--bg-raised); border-bottom:1px solid var(--border); font-size:12.5px; color:var(--muted); user-select:none; }
+.tb-dots{ display:flex; gap:6px; flex:0 0 auto; }
+.tb-dot{ width:11px; height:11px; border-radius:50%; }
+.tb-dot.r{ background:#ff5f56; } .tb-dot.y{ background:#ffbd2e; } .tb-dot.g{ background:#27c93f; }
+.tb-title{ flex:1 1 auto; text-align:center; color:var(--muted); letter-spacing:.3px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tb-title b{ color:var(--green); font-weight:600; }
+/* --- FIXED-WIDTH STATUS BAR: every field has a stable box so the row
+   never reflows as the uptime counter grows from "3s" to "1h 12m 04s",
+   and every field always shows its label, not just its value --- */
+.tb-status{ flex:0 0 auto; display:flex; gap:14px; align-items:center; font-size:11.5px; font-variant-numeric:tabular-nums; }
+.tb-status span{ display:flex; align-items:center; gap:5px; white-space:nowrap; }
+.tb-field{ display:flex; align-items:center; gap:5px; }
+.tb-field .lbl{ color:var(--muted); }
+.tb-field .val{ color:var(--green); }
+.tb-field-online{ width:76px; }
+.tb-field-uptime{ width:150px; }
+.tb-field-uptime .val{ display:inline-block; min-width:80px; }
+.tb-field-branch{ width:78px; }
+.tb-field-theme{ width:96px; }
+.tb-field-matrix{ width:100px; }
+.dot-live{ width:7px; height:7px; border-radius:50%; background:var(--green); box-shadow:0 0 6px var(--green-glow); animation:pulse 2s ease-in-out infinite; flex:0 0 auto; }
+@keyframes pulse{ 0%,100%{ opacity:1;} 50%{opacity:.35;} }
+.tb-btn{ background:transparent; border:1px solid var(--border); color:var(--muted); font-family:var(--font-mono); font-size:11px; padding:3px 8px; border-radius:var(--radius); cursor:pointer; flex:0 0 auto; }
+.tb-btn:hover{ color:var(--green); border-color:var(--green-dim); }
+
+#screen{ flex:1 1 auto; overflow-y:auto; padding:26px 32px 14px; scroll-behavior:smooth; }
+#screen:focus{ outline:none; }
+
+.line{ white-space:pre-wrap; word-break:break-word; margin:0 0 3px; }
+.line.echo{ color:var(--white); }
+.line.echo .prompt-seg{ color:var(--green); }
+.line.echo .path-seg{ color:var(--purple); }
+.out{ margin:3px 0 18px; }
+.out p{ margin:0 0 10px; }
+.dim{ color:var(--muted); }
+.c-cyan{ color:var(--cyan); }
+.c-purple{ color:var(--purple); }
+.c-red{ color:var(--red); }
+.c-yellow{ color:var(--yellow); }
+.c-white{ color:var(--white); }
+.c-green{ color:var(--green); }
+b,strong{ color:var(--white); font-weight:600; }
+
+table.tty{ border-collapse:collapse; margin:8px 0 12px; font-size:14.5px; }
+table.tty th{ text-align:left; color:var(--cyan); font-weight:600; padding:2px 18px 7px 0; border-bottom:1px solid var(--border); }
+table.tty td{ padding:3px 18px 3px 0; vertical-align:top; }
+
+.ascii{ color:var(--green); line-height:1.2; font-size:12px; white-space:pre; }
+.ascii .a-cyan{ color:var(--cyan); }
+
+.help-grid{ display:grid; grid-template-columns:max-content 1fr; gap:4px 20px; margin:6px 0 8px; }
+.help-grid .cmd{ color:var(--cyan); }
+.help-grid .desc{ color:var(--muted); }
+.help-example{ background:var(--bg-panel); border:1px solid var(--border-soft); border-left:2px solid var(--green-dim); padding:10px 14px; margin:8px 0; border-radius:var(--radius); }
+.help-example .c-purple{ opacity:.85; }
+
+.skillbar-row{ display:grid; grid-template-columns:160px 1fr 46px; align-items:center; gap:12px; margin-bottom:8px; font-size:14px; }
+.skillbar-track{ height:9px; background:var(--bg-panel); border:1px solid var(--border); border-radius:5px; overflow:hidden; }
+.skillbar-fill{ height:100%; background:linear-gradient(90deg,var(--green-dim),var(--green)); width:0%; transition:width 1s cubic-bezier(.2,.8,.2,1); box-shadow:0 0 6px var(--green-glow); }
+.skillbar-val{ text-align:right; color:var(--muted); }
+
+.card{ border:1px solid var(--border); border-radius:var(--radius); padding:16px 18px; margin:8px 0 16px; background:var(--bg-panel); }
+.card-title{ color:var(--cyan); font-weight:600; font-size:15.5px; margin-bottom:2px; }
+.card-sub{ color:var(--muted); font-size:12.5px; margin-bottom:10px; }
+.tag{ display:inline-block; border:1px solid var(--green-dim); color:var(--green); font-size:11px; padding:3px 9px; border-radius:20px; margin:0 6px 7px 0; }
+
+.timeline{ border-left:2px solid var(--border); margin-left:6px; padding-left:20px; }
+.tl-item{ position:relative; margin-bottom:20px; }
+.tl-item::before{ content:''; position:absolute; left:-25px; top:5px; width:9px; height:9px; border-radius:50%; background:var(--green); box-shadow:0 0 8px var(--green-glow); }
+.tl-role{ color:var(--white); font-weight:600; }
+.tl-meta{ color:var(--muted); font-size:12.5px; margin-bottom:7px; }
+.tl-item ul{ margin:5px 0 0; padding-left:18px; }
+.tl-item li{ margin-bottom:4px; }
+
+/* file-content framing, used by cat output */
+.file-head{ color:var(--muted); font-size:12px; margin-bottom:8px; }
+.file-head .fp{ color:var(--cyan); }
+
+/* whoami profile card */
+.whoami-wrap{ margin:4px 0 6px; }
+.whoami-sep{ color:var(--green-dim); font-size:12px; letter-spacing:0; white-space:pre; overflow:hidden; }
+.whoami-body{ display:flex; gap:26px; align-items:flex-start; padding:14px 4px; flex-wrap:wrap; }
+.whoami-avatar{ width:140px; height:140px; border-radius:10px; border:1px solid var(--border); box-shadow:0 0 0 1px var(--bg-panel), 0 6px 18px rgba(0,0,0,0.45); flex:0 0 auto; object-fit:cover; background:var(--bg-panel); }
+.whoami-avatar-fallback{ width:140px; height:140px; border-radius:10px; border:1px solid var(--border); box-shadow:0 0 0 1px var(--bg-panel), 0 6px 18px rgba(0,0,0,0.45);
+  background: linear-gradient(155deg, var(--bg-panel), var(--bg-raised)); display:flex; align-items:center; justify-content:center; flex:0 0 auto; position:relative; overflow:hidden; }
+.whoami-avatar-fallback::before{ content:''; position:absolute; inset:0; background:
+  repeating-linear-gradient(0deg, rgba(57,217,122,0.06) 0px, rgba(57,217,122,0.06) 1px, transparent 1px, transparent 4px); }
+.whoami-avatar-fallback span{ font-size:40px; font-weight:700; color:var(--green); letter-spacing:1px; position:relative; text-shadow:0 0 14px var(--green-glow); }
+.whoami-fields{ flex:1 1 320px; min-width:260px; }
+.whoami-name{ color:var(--white); font-size:19px; font-weight:700; margin-bottom:2px; }
+.whoami-role{ color:var(--cyan); margin-bottom:10px; }
+.whoami-grid{ display:grid; grid-template-columns:max-content 1fr; gap:3px 14px; font-size:13.5px; }
+.whoami-grid .k{ color:var(--cyan); }
+.whoami-grid .v{ color:var(--white); }
+.whoami-grid .v.dim2{ color:var(--muted); }
+.wf-line{ opacity:0; transform:translateY(2px); animation:wfIn .28s ease forwards; }
+@keyframes wfIn{ to{ opacity:1; transform:none; } }
+
+@media (max-width:640px){
+  body{ font-size:14.5px; }
+  #screen{ padding:16px 16px 8px; }
+  #input-row{ padding:8px 16px 16px; }
+  .skillbar-row{ grid-template-columns:110px 1fr 38px; gap:8px; font-size:12.5px; }
+  .help-grid{ grid-template-columns:1fr; }
+  table.tty{ display:block; overflow-x:auto; max-width:100%; }
+  .tb-title{ display:none; }
+  .tb-field-branch{ display:none; }
+  .tb-field-theme{ display:none; }
+  .whoami-body{ flex-direction:column; align-items:center; text-align:left; }
+  .whoami-avatar,.whoami-avatar-fallback{ width:104px; height:104px; }
+  .whoami-avatar-fallback span{ font-size:30px; }
+  .whoami-name,.whoami-role{ text-align:center; width:100%; }
+}
+
+@media (prefers-reduced-motion: reduce){ *{ animation-duration:.001ms !important; transition-duration:.001ms !important; } }
+
+/* input row */
+#input-row{ flex:0 0 auto; display:flex; align-items:flex-start; padding:8px 32px 20px; gap:9px; }
+#prompt-label{ white-space:pre; color:var(--green); user-select:none; padding-top:1px; }
+#prompt-label .p-user{ color:var(--green); font-weight:600; }
+#prompt-label .p-at{ color:var(--muted); }
+#prompt-label .p-host{ color:var(--cyan); font-weight:600; }
+#prompt-label .p-path{ color:var(--purple); }
+#prompt-label .p-dollar{ color:var(--green); }
+#input-wrap{ flex:1; position:relative; }
+#cmd-input{ width:100%; background:transparent; border:none; color:var(--white); font-family:var(--font-mono); font-size:16.5px; letter-spacing:0.15px; caret-color:var(--green); padding:0; }
+#cmd-input:focus{ outline:none; }
+#ghost{ position:absolute; left:0; top:0; pointer-events:none; color:var(--muted); opacity:.55; white-space:pre; }
+</style>
+</head>
+<body>
+
+<!-- ============================ BOOT SCREEN ============================ -->
+<div id="boot-screen">
+  <div id="boot-log"></div>
+  <button id="boot-skip" type="button">skip ⏎</button>
+</div>
+
+<!-- ============================ TERMINAL SHELL ========================== -->
+<div id="terminal" style="display:none;">
+  <div class="titlebar">
+    <div class="tb-dots"><span class="tb-dot r"></span><span class="tb-dot y"></span><span class="tb-dot g"></span></div>
+    <div class="tb-title"><b>harish@cloud</b>: ~/portfolio — 80x24</div>
+    <div class="tb-status">
+      <span class="tb-field tb-field-online"><i class="dot-live"></i><span class="lbl">ONLINE</span></span>
+      <span class="tb-field tb-field-uptime"><span class="lbl">UPTIME:</span> <span class="val" id="tb-uptime">0s</span></span>
+      <span class="tb-field tb-field-branch"><span class="lbl">BRANCH:</span> <span class="val">main</span></span>
+      <span class="tb-field tb-field-theme"><span class="lbl">THEME:</span> <span class="val" id="tb-theme">Green</span></span>
+      <button class="tb-btn" id="btn-theme" type="button" title="cycle theme">theme</button>
+      <button class="tb-btn" id="btn-matrix" type="button" title="toggle matrix rain">matrix</button>
+    </div>
+  </div>
+
+  <div id="screen" tabindex="-1"></div>
+
+  <div id="input-row">
+    <span id="prompt-label"></span>
+    <div id="input-wrap">
+      <div id="ghost"></div>
+      <input id="cmd-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="terminal command input" />
+    </div>
+  </div>
+</div>
+
+<canvas id="matrix-canvas" style="position:fixed;inset:0;z-index:40;pointer-events:none;display:none;"></canvas>
+<div class="crt-overlay"></div>
+<div class="vignette"></div>
+
+<script>
+"use strict";
+
+/* =====================================================================
+   MODULE: UTILS
+   ===================================================================== */
+const Utils = (() => {
+  const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+  const escapeHtml = (str) =>
+    String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+
+  const levenshtein = (a, b) => {
+    const m = a.length, n = b.length;
+    const d = Array.from({ length: m + 1 }, (_, i) => [i, ...Array(n).fill(0)]);
+    for (let j = 0; j <= n; j++) d[0][j] = j;
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        d[i][j] = a[i - 1] === b[j - 1]
+          ? d[i - 1][j - 1]
+          : 1 + Math.min(d[i - 1][j], d[i][j - 1], d[i - 1][j - 1]);
+      }
+    }
+    return d[m][n];
+  };
+
+  const formatUptime = (ms) => {
+    const s = Math.floor(ms / 1000);
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    if (h > 0) return `${h}h ${String(m).padStart(2,"0")}m ${String(sec).padStart(2,"0")}s`;
+    if (m > 0) return `${m}m ${String(sec).padStart(2,"0")}s`;
+    return `${sec}s`;
+  };
+
+  const copyToClipboard = async (text) => {
+    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+  };
+
+  const randomOf = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+  return { sleep, escapeHtml, levenshtein, formatUptime, copyToClipboard, randomOf };
+})();
+
+/* =====================================================================
+   MODULE: DATA
+   Every real-world fact about Harish lives here and ONLY here.
+   To update the portfolio's content later, this is the section to edit.
+   ===================================================================== */
+const PortfolioData = {
+  identity: {
+    name: "Harish Kumar S",
+    role: "DevOps & DevSecOps Engineer · Cloud Engineer",
+    location: "Coimbatore, Tamil Nadu, India",
+    email: "harish74gobi@gmail.com",
+    github: "https://github.com/harishkumar-74",
+    githubHandle: "github.com/harishkumar-74",
+    linkedin: "https://linkedin.com/in/harishkumar74",
+    linkedinHandle: "linkedin.com/in/harishkumar74",
+    resumeLink: "https://drive.google.com/file/d/135JNSRDX6fNZN_2KvcfVoq701XrtU3jK/view?usp=sharing",
+    status: "Available for Hire — Open to DevOps, DevSecOps & Cloud roles (India & Remote)",
+    avatarUrl: "profile-picture.png",
+  },
+
+  about: {
+    intro: [
+      "I'm a DevOps & DevSecOps Engineer who thinks in pipelines, not just projects — every problem",
+      "eventually looks like a graph of build → test → scan → deploy → observe to me.",
+      "",
+      "My work sits at the intersection of AWS cloud infrastructure, GitOps-driven Kubernetes delivery,",
+      "and shift-left security. I like taking a manual, fragile process and turning it into something",
+      "versioned, automated, and boring in the best possible way.",
+    ],
+    journey: [
+      "My journey started on the frontend — building and shipping client websites during my internship",
+      "at Senthuron Tech, where I first got comfortable with Git, deadlines, and code review.",
+      "",
+      "From there I moved toward infrastructure: an AWS-focused Cloud Engineer internship at Virtual",
+      "Softech taught me that most 'application problems' are actually networking or provisioning",
+      "problems in disguise. Terraform became the tool I reached for first.",
+      "",
+      "Today, as a DevOps Engineer at Benchmarrk, I own CI/CD pipelines end-to-end — from a commit",
+      "landing in Git to a security-scanned, GitOps-deployed workload running in Kubernetes.",
+    ],
+    mission: [
+      "Automate everything that can be automated, and make the things that can't be automated",
+      "impossible to get wrong.",
+      "",
+      "I want every deploy to be boring: reviewable, reversible, and observable — so the team spends",
+      "its energy building, not firefighting.",
+    ],
+    career: [
+      "Short term: keep deepening DevSecOps practice — pipelines where security scanning is a gate,",
+      "not a suggestion.",
+      "",
+      "Long term: grow into a Senior / Staff DevOps or Platform Engineering role, owning reliability",
+      "and delivery velocity for a product end-to-end.",
+    ],
+  },
+
+  skills: [
+    { name: "Linux",              level: 90 },
+    { name: "AWS",                level: 88 },
+    { name: "Docker",             level: 90 },
+    { name: "Kubernetes",         level: 85 },
+    { name: "Terraform",          level: 87 },
+    { name: "Jenkins",            level: 85 },
+    { name: "GitHub Actions",     level: 82 },
+    { name: "ArgoCD / Helm",      level: 80 },
+    { name: "DevSecOps",          level: 84 },
+    { name: "Prometheus/Grafana", level: 80 },
+    { name: "Python",             level: 72 },
+    { name: "Bash",               level: 85 },
+    { name: "Networking",         level: 78 },
+    { name: "CI/CD",              level: 90 },
+  ],
+
+  skillFiles: {
+    cloud: { title: "Cloud (AWS)", items: ["EC2", "VPC", "RDS", "S3", "IAM", "ALB", "Route 53", "Auto Scaling", "CloudWatch", "ECS", "ECR", "EKS"] },
+    devops: { title: "CI/CD, GitOps & DevSecOps", items: ["Jenkins", "GitHub Actions", "ArgoCD", "Helm", "GitOps Workflows", "Docker", "Kubernetes", "SonarQube", "Trivy", "OWASP Dependency-Check", "HashiCorp Vault", "AWS KMS"] },
+    programming: { title: "Programming & Scripting", items: ["Python", "Bash / Shell Scripting", "Git", "SQL", "NoSQL"] },
+    tools: { title: "Monitoring & Networking", items: ["Prometheus", "Grafana", "Datadog", "Elastic Stack", "TCP/IP & DNS", "VPC Subnets & NAT Gateway", "Load Balancing", "Security Groups & NACLs", "Linux (Ubuntu/CentOS/RHEL)", "Windows Server"] },
+  },
+
+  experience: [
+    {
+      slug: "benchmarrk",
+      role: "DevOps Engineer", org: "Benchmarrk", loc: "Coimbatore, TN", period: "Feb 2026 – Present",
+      points: [
+        "Designed and maintained CI/CD pipelines using Jenkins and GitHub Actions, cutting deployment time by 50%.",
+        "Managed Kubernetes workloads with ArgoCD and Helm for GitOps-driven deployments — zero-downtime releases, +40% release efficiency.",
+        "Embedded a DevSecOps toolchain into every pipeline stage (SonarQube, Trivy, OWASP Dependency-Check), reducing critical security exposure by 35%.",
+        "Deployed Datadog alongside Prometheus and Grafana for full-stack observability, cutting MTTD by 45%.",
+      ],
+      stack: ["Jenkins", "GitHub Actions", "ArgoCD", "Helm", "Kubernetes", "SonarQube", "Trivy", "OWASP Dependency-Check", "Datadog", "Prometheus", "Grafana"],
+    },
+    {
+      slug: "virtual-softech",
+      role: "Cloud Engineer Intern", org: "Virtual Softech", loc: "Coimbatore, TN", period: "Dec 2025 – May 2026 (6 months)",
+      points: [
+        "Managed AWS infrastructure across EC2, VPC, IAM, S3, RDS, ALB and Auto Scaling — improved system availability by 25%.",
+        "Automated environment provisioning with Terraform modules and shell scripts, removing 60% of manual effort.",
+        "Strengthened network security with public/private subnet design, NAT Gateways, Security Groups and NACLs.",
+      ],
+      stack: ["AWS EC2", "VPC", "IAM", "S3", "RDS", "ALB", "Auto Scaling", "Terraform", "Bash"],
+    },
+    {
+      slug: "senthuron-tech",
+      role: "Web Developer Intern", org: "Senthuron Tech", loc: "Coimbatore, TN", period: "Jun 2024 – Dec 2024 (7 months)",
+      points: [
+        "Delivered responsive websites for multiple clients, increasing user engagement by 30%+ and cutting page load time by 40%.",
+        "Collaborated in Agile sprints with regular code reviews and stand-ups, consistently meeting sprint commitments.",
+      ],
+      stack: ["HTML/CSS/JS", "Responsive Design", "Git", "Agile"],
+    },
+  ],
+
+  education: [
+    { slug: "mtech", degree: "Integrated M.Tech, Computer Science & Engineering", school: "Sri Ramakrishna Engineering College, Coimbatore", period: "2021 – 2026" },
+    { slug: "hsc", degree: "HSE — 86%", school: "Municipal Boys Hr. Sec. School, Gobichettipalayam, Erode", period: "2019 – 2021" },
+    { slug: "sslc", degree: "SSLC — 78%", school: "Municipal Boys Hr. Sec. School, Gobichettipalayam, Erode", period: "2018 – 2019" },
+  ],
+
+  projects: [
+    {
+      id: 1, slug: "devsecops",
+      name: "End-to-End DevSecOps CI/CD Pipeline",
+      tagline: "Fully automated build-to-deploy pipeline with security gates baked in",
+      stack: ["Jenkins", "Docker", "Kubernetes", "ArgoCD", "Helm", "SonarQube", "Trivy", "OWASP Dependency-Check"],
+      overview: "A complete CI/CD pipeline that takes a commit from source control to a running Kubernetes workload with zero manual steps, while treating security scanning as a required gate rather than an afterthought.",
+      problem: "Manual deploys were slow, inconsistent, and security scanning happened (if at all) after release — meaning vulnerabilities shipped to production and releases were risky, all-hands events.",
+      architecture: "Jenkins orchestrates the pipeline: checkout → SonarQube static analysis → Docker build → Trivy image scan → OWASP dependency check → push to registry → ArgoCD detects the new image via GitOps and syncs Helm charts into the cluster.",
+      features: ["Security quality gates that block any build with a CVSS score ≥ 7.0", "GitOps-driven deployment via ArgoCD — cluster state always matches Git", "Zero-downtime rolling deployments on Kubernetes", "Reduced total release cycle time by 50%"],
+      challenges: "Getting SonarQube and Trivy scan results to reliably fail the Jenkins pipeline (not just report warnings) required custom quality-gate polling logic and careful exit-code handling across shell steps.",
+      learned: "How much of 'DevSecOps' is really pipeline plumbing and failure-mode design — the scanners are the easy part, making the pipeline fail loudly and correctly is the hard part.",
+      github: "https://github.com/harishkumar-74",
+    },
+    {
+      id: 2, slug: "aws",
+      name: "AWS Infrastructure: 3-Tier HA Architecture + Terraform Automation",
+      tagline: "Production-grade HA architecture, fully reproducible via Terraform modules",
+      stack: ["EC2", "VPC", "RDS Multi-AZ", "S3", "ALB", "Auto Scaling", "Route 53", "Terraform", "DynamoDB State Lock"],
+      overview: "A classic 3-tier (web / app / data) architecture on AWS designed for a 99.9% availability SLA, provisioned entirely through a reusable Terraform module library with remote state locking and drift detection.",
+      problem: "Hand-built environments drift, are slow to rebuild after a disaster, and make it hard to guarantee dev/staging/prod parity — and local Terraform state was creating conflicts across the team.",
+      architecture: "Public/private subnet split across multiple AZs, an Application Load Balancer fronting an Auto Scaling web tier, and a Multi-AZ RDS instance in an isolated data subnet. Remote state lives in S3 with DynamoDB locking, and Jenkins runs scheduled `terraform plan` jobs to flag drift.",
+      features: ["Entire environment rebuildable from scratch via Terraform in under 15 minutes", "Multi-AZ RDS for automatic failover", "Remote state + locking — safe for team collaboration", "Automated drift detection via scheduled Jenkins plans", "Reduced manual provisioning effort by 60%", "99.9% availability SLA achieved"],
+      challenges: "Modeling security group and NACL rules so the private data tier stayed fully unreachable from the internet while still allowing health checks and app-tier traffic took a few iterations to get right.",
+      learned: "Why 'highly available' is a network design problem as much as a compute one, and why Terraform's real value is a reviewable plan diff, not just 'code instead of clicking'.",
+      github: "https://github.com/harishkumar-74",
+    },
+    {
+      id: 3, slug: "monitoring",
+      name: "Datadog + Prometheus Observability Stack",
+      tagline: "Full-stack observability across Kubernetes and EC2",
+      stack: ["Datadog", "Prometheus", "Grafana", "CloudWatch"],
+      overview: "An observability stack layered across Kubernetes pods and EC2 instances combining APM traces, infrastructure metrics, and centralized logs.",
+      problem: "Incidents were being detected by users before they were detected by the team — metrics existed but weren't wired into anything anyone actually watched.",
+      architecture: "Datadog agents run as a DaemonSet across the cluster and on EC2 hosts, exporting APM + infra metrics alongside a parallel Prometheus + Grafana stack for SLO/SLI dashboards, with CloudWatch as the AWS-native metrics source of truth.",
+      features: ["SLO/SLI dashboards in Grafana", "Unified logs, metrics and traces in one pane of glass", "Cut mean-time-to-detect (MTTD) by 45%", "Cut mean-time-to-resolve (MTTR) by 30%"],
+      challenges: "Avoiding alert fatigue — the first pass generated far too many low-value alerts, so alert thresholds and routing had to be redesigned around actual SLOs instead of raw metric thresholds.",
+      learned: "Dashboards that no one looks at during an incident aren't observability, they're decoration — alerting and on-call routing matter more than the dashboard itself.",
+      github: "https://github.com/harishkumar-74",
+    },
+    {
+      id: 4, slug: "microservices",
+      name: "FastAPI Microservice GitOps Platform",
+      tagline: "A dual-repo GitOps workflow for a microservices app",
+      stack: ["FastAPI", "Docker", "Kubernetes", "Jenkins", "ECR", "GitOps"],
+      overview: "A microservices application (auth, users, todo, savings-plan, login/dashboard) split into independently deployable services, delivered through a dual-repository GitOps workflow.",
+      problem: "A single monolithic deploy pipeline made it impossible to ship one service without re-testing and re-deploying everything else.",
+      architecture: "An application repo holds service source code; a separate manifests/GitOps repo holds Kubernetes deployment definitions. Jenkins checks out source, tags images, runs SonarQube analysis, builds Docker images, scans with Trivy, pushes to ECR, then updates the manifests repo — which a GitOps controller syncs to the cluster.",
+      features: ["Independent microservices for auth, users, todo, and savings", "Clean separation between application code and deployment state", "Automated image tagging and manifest updates from Jenkins", "Security scanning (SonarQube + Trivy) on every service build"],
+      challenges: "Keeping the two repositories (app + manifests) in sync without race conditions when multiple services deployed at once required careful pipeline sequencing.",
+      learned: "Why most GitOps setups eventually split app code from deploy config — it's the cleanest way to make 'what's running' a pure function of a Git commit.",
+      github: "https://github.com/harishkumar-74",
+    },
+    {
+      id: 5, slug: "frontend",
+      name: "Client Frontend Projects — AgriInverse & GMBC",
+      tagline: "Responsive client websites built during the Senthuron Tech internship",
+      stack: ["HTML/CSS/JS", "Responsive Design", "Performance Optimization", "Agile / Git"],
+      overview: "A set of responsive marketing/informational websites (including AgriInverse and GMBC) delivered for clients during a front-end internship, before pivoting toward cloud and DevOps.",
+      problem: "Clients needed fast, mobile-friendly sites, delivered on sprint deadlines within an agency-style Agile workflow.",
+      architecture: "Component-driven front-end builds with an emphasis on load-time performance and responsive layout across breakpoints, shipped through regular code review and sprint check-ins.",
+      features: ["Increased user engagement by 30%+ across delivered sites", "Cut page load time by 40% through targeted front-end performance work", "Delivered on sprint commitments in an Agile team setting"],
+      challenges: "Balancing visual polish against load-time budgets on content-heavy pages, on a fixed client timeline.",
+      learned: "This is actually where my 'automate the repetitive part' instinct started — and it's a big part of why CI/CD and infrastructure work pulled me in next.",
+      github: "https://github.com/harishkumar-74",
+    },
+  ],
+
+  fortunes: [
+    "It works on my machine ¯\\_(ツ)_/¯ → containerize it.",
+    "There is no cloud, it's just someone else's computer... that I monitor very closely.",
+    "99% of DevOps is naming things: pipelines, branches, and your shame.",
+    "A YAML file walks into a bar. Indentation error. Bar closes.",
+    "Friends don't let friends SSH into production on a Friday.",
+    "Infrastructure as Code: because clicking buttons doesn't scale, or forgive.",
+    "The best alert is the one that pages you before the customer does.",
+    "Kubernetes: making 'it restarted itself' a legitimate incident update since 2015.",
+  ],
+  motivations: [
+    "Every outage you've debugged is a system you understand better than anyone else on the team.",
+    "Automate the boring 60% so you have energy for the interesting 40%.",
+    "Ship small, ship often, roll back calmly.",
+    "The pipeline you build today is the on-call shift you don't get paged for tonight.",
+    "Read the postmortem. Then read it again in six months.",
+  ],
+};
+
+/* =====================================================================
+   MODULE: RENDERERS
+   Pure functions turning PortfolioData into HTML fragments. Kept
+   separate from filesystem/command logic so formatting can change
+   independently of navigation.
+   ===================================================================== */
+const Renderers = (() => {
+  const esc = Utils.escapeHtml;
+
+  const fileHeader = (path) => `<div class="file-head">─ <span class="fp">${esc(path)}</span> ─</div>`;
+
+  const paragraphBlock = (path, lines) =>
+    `<div class="out">${fileHeader(path)}<p>${lines.map(esc).join("<br>")}</p></div>`;
+
+  const skillsOverviewBlock = () => {
+    const rows = PortfolioData.skills.map((s, i) => `
+      <div class="skillbar-row">
+        <span>${esc(s.name)}</span>
+        <div class="skillbar-track"><div class="skillbar-fill" data-target="${s.level}" style="transition-delay:${i * 45}ms;"></div></div>
+        <span class="skillbar-val">${s.level}%</span>
+      </div>`).join("");
+    return `<div class="out">${fileHeader("skills.txt (overview)")}${rows}</div>`;
+  };
+
+  const skillFileBlock = (path, entry) => {
+    const tags = entry.items.map((t) => `<span class="tag">${esc(t)}</span>`).join("");
+    return `<div class="out">${fileHeader(path)}<p class="c-cyan">${esc(entry.title)}</p><div>${tags}</div></div>`;
+  };
+
+  const allSkillsFileBlock = (path) => {
+    const groups = Object.values(PortfolioData.skillFiles);
+    const grouped = groups.map((g) => `<p class="c-cyan" style="margin-top:10px;">${esc(g.title)}</p><div>${g.items.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>`).join("");
+    return `<div class="out">${fileHeader(path)}${skillsOverviewBlock().replace(/<div class="out">.*?<\/div>\s*/, "")}${grouped}</div>`;
+  };
+
+  const contactBlock = () => {
+    const { identity } = PortfolioData;
+    return `<div class="out">
+      ${fileHeader("portfolio/contact.txt")}
+      <p>email &nbsp;&nbsp;: <a href="mailto:${identity.email}">${esc(identity.email)}</a> <span class="dim">(type 'copy email')</span></p>
+      <p>github &nbsp; : <a href="${identity.github}" target="_blank" rel="noopener">${esc(identity.githubHandle)}</a></p>
+      <p>linkedin: <a href="${identity.linkedin}" target="_blank" rel="noopener">${esc(identity.linkedinHandle)}</a></p>
+      <p>location: ${esc(identity.location)}</p>
+      <p class="dim">${esc(identity.status)}</p>
+    </div>`;
+  };
+
+  const experienceFileBlock = (path, e) => `<div class="out">
+    ${fileHeader(path)}
+    <div class="timeline"><div class="tl-item">
+      <div class="tl-role">${esc(e.role)} <span class="dim">@ ${esc(e.org)}</span></div>
+      <div class="tl-meta">${esc(e.loc)} · ${esc(e.period)}</div>
+      <ul>${e.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+    </div></div>
+  </div>`;
+
+  const allExperienceFileBlock = (path) => {
+    const items = PortfolioData.experience.map((e) => `
+      <div class="tl-item">
+        <div class="tl-role">${esc(e.role)} <span class="dim">@ ${esc(e.org)}</span></div>
+        <div class="tl-meta">${esc(e.loc)} · ${esc(e.period)}</div>
+        <ul>${e.points.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>
+        <div style="margin-top:6px;">${e.stack.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+      </div>`).join("");
+    return `<div class="out">${fileHeader(path)}<div class="timeline">${items}</div></div>`;
+  };
+
+  const educationFileBlock = (path, ed) => `<div class="out">
+    ${fileHeader(path)}
+    <p><b>${esc(ed.degree)}</b><br><span class="dim">${esc(ed.school)} · ${esc(ed.period)}</span></p>
+  </div>`;
+
+  const allEducationFileBlock = (path) => {
+    const items = PortfolioData.education.map((ed) => `<p><b>${esc(ed.degree)}</b><br><span class="dim">${esc(ed.school)} · ${esc(ed.period)}</span></p>`).join("");
+    return `<div class="out">${fileHeader(path)}${items}</div>`;
+  };
+
+  const projectListBlock = () => {
+    const rows = PortfolioData.projects.map((p) => `
+      <div class="card">
+        <div class="card-title">[${p.id}] ${esc(p.name)}</div>
+        <div class="card-sub">${esc(p.tagline)}</div>
+        <div>${p.stack.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+        <p class="dim" style="margin-top:8px;">↳ type <b class="c-yellow">project ${p.id}</b> or <b class="c-yellow">cat projects/${esc(p.slug)}.txt</b></p>
+      </div>`).join("");
+    return `<div class="out"><p class="c-cyan">~/portfolio/projects $ ls -la</p>${rows}</div>`;
+  };
+
+  const projectDetailBlock = (p, path) => {
+    if (!p) return null;
+    return `<div class="out">
+      ${path ? fileHeader(path) : ""}
+      <div class="card">
+        <div class="card-title">${esc(p.name)}</div>
+        <div class="card-sub">${esc(p.tagline)}</div>
+        <div style="margin-bottom:10px;">${p.stack.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+        <p><span class="c-cyan">Overview</span><br>${esc(p.overview)}</p>
+        <p><span class="c-cyan">Problem Statement</span><br>${esc(p.problem)}</p>
+        <p><span class="c-cyan">Architecture</span><br>${esc(p.architecture)}</p>
+        <p><span class="c-cyan">Key Features</span></p>
+        <ul>${p.features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
+        <p><span class="c-cyan">Challenges Faced</span><br>${esc(p.challenges)}</p>
+        <p><span class="c-cyan">What I Learned</span><br>${esc(p.learned)}</p>
+        <p><span class="c-cyan">Repository</span><br><a href="${p.github}" target="_blank" rel="noopener">${esc(p.github)}</a></p>
+      </div>
+    </div>`;
+  };
+
+  const neofetchBlock = () => {
+    const art = `      .--.          
+     |o_o |         
+     |:_/ |         
+    //   \\ \\        
+   (|     | )       
+  /'\\_   _/\`\\       
+  \\___)=(___/       `;
+    const info = [
+      ["harish@cloud", "-----------"],
+      ["OS", "HarishOS 26.04 LTS (DevOps Edition)"],
+      ["Host", "Cloud & DevOps Engineer"],
+      ["Kernel", "6.9.0-devops-cloud"],
+      ["Uptime", "__UPTIME__"],
+      ["Shell", "zsh 5.9 (interactive-portfolio)"],
+      ["Resolution", "responsive x responsive"],
+      ["DE", "tmux + neovim"],
+      ["Theme", "__THEME__ [GTK3]"],
+      ["CPU", "Cloud Architecture (∞) @ 3.8GHz"],
+      ["GPU", "Kubernetes Rendering Engine"],
+      ["Memory", "35MiB / 128MiB (DevSecOps cache warm)"],
+    ];
+    const rows = info.map(([k, v]) => `<span class="c-cyan">${esc(k)}</span>${k === "harish@cloud" ? "" : ":"} ${esc(v)}`).join("\n");
+    return { art, rowsTemplate: rows };
+  };
+
+  return {
+    fileHeader, paragraphBlock, skillsOverviewBlock, skillFileBlock, allSkillsFileBlock, contactBlock,
+    experienceFileBlock, allExperienceFileBlock, educationFileBlock, allEducationFileBlock,
+    projectListBlock, projectDetailBlock, neofetchBlock,
+  };
+})();
+
+/* =====================================================================
+   MODULE: VFS (Virtual File System)
+   Builds and owns the directory tree. Every node is either:
+     { type:'dir', children:{ name: node, ... } }
+     { type:'file', kind:'text'|'render'|'binary', ... }
+   ===================================================================== */
+const VFS = (() => {
+  const D = PortfolioData;
+
+  const textFile = (title, lines) => ({ type: "file", kind: "text", title, lines });
+  const renderFile = (render) => ({ type: "file", kind: "render", render });
+  const binaryFile = (hint) => ({ type: "file", kind: "binary", hint });
+  const dir = (children) => ({ type: "dir", children });
+
+  const aboutDir = dir({
+    "about.txt":   textFile("About", D.about.intro),
+    "journey.txt": textFile("My DevOps Journey", D.about.journey),
+    "mission.txt": textFile("Mission", D.about.mission),
+    "career.txt":  textFile("Career Objective", D.about.career),
+  });
+
+  const skillsDir = dir({
+    "cloud.txt":       renderFile((path) => Renderers.skillFileBlock(path, D.skillFiles.cloud)),
+    "devops.txt":      renderFile((path) => Renderers.skillFileBlock(path, D.skillFiles.devops)),
+    "programming.txt": renderFile((path) => Renderers.skillFileBlock(path, D.skillFiles.programming)),
+    "tools.txt":       renderFile((path) => Renderers.skillFileBlock(path, D.skillFiles.tools)),
+  });
+
+  const experienceDir = dir({
+    "work-experience.txt": renderFile((path) => Renderers.allExperienceFileBlock(path)),
+  });
+
+  const educationDir = dir({
+    "educational-details.txt": renderFile((path) => Renderers.allEducationFileBlock(path)),
+  });
+
+  const projBySlug = Object.fromEntries(D.projects.map((p) => [p.slug, p]));
+  const projectsDir = dir({
+    "devsecops.txt":     renderFile((path) => Renderers.projectDetailBlock(projBySlug["devsecops"], path)),
+    "aws.txt":           renderFile((path) => Renderers.projectDetailBlock(projBySlug["aws"], path)),
+    "monitoring.txt":    renderFile((path) => Renderers.projectDetailBlock(projBySlug["monitoring"], path)),
+    "microservices.txt": renderFile((path) => Renderers.projectDetailBlock(projBySlug["microservices"], path)),
+    "frontend.txt":      renderFile((path) => Renderers.projectDetailBlock(projBySlug["frontend"], path)),
+  });
+
+  const portfolioDir = dir({
+    "about": aboutDir,
+    "skills": skillsDir,
+    "skills.txt": renderFile((path) => Renderers.allSkillsFileBlock(path)),
+    "experience": experienceDir,
+    "education": educationDir,
+    "projects": projectsDir,
+    "resume.pdf": binaryFile("Use the 'resume' command to download it."),
+    "contact.txt": renderFile(() => Renderers.contactBlock()),
+  });
+
+  const root = dir({
+    home: dir({
+      harish: dir({
+        portfolio: portfolioDir,
+      }),
+    }),
+  });
+
+  const HOME = ["home", "harish"];
+  const DEFAULT_CWD = ["home", "harish", "portfolio"];
+
+  const getNode = (segments) => {
+    let node = root;
+    for (const seg of segments) {
+      if (node.type !== "dir" || !node.children[seg]) return null;
+      node = node.children[seg];
+    }
+    return node;
+  };
+
+  const listChildren = (node) => (node && node.type === "dir" ? Object.keys(node.children) : []);
+
+  return { root, HOME, DEFAULT_CWD, getNode, listChildren };
+})();
+
+/* =====================================================================
+   MODULE: PATH RESOLVER
+   Turns a user-typed path string (relative, absolute, ~, ..) into an
+   absolute segment array, and formats segment arrays back into
+   human-readable display paths (with ~ substitution for the prompt).
+   ===================================================================== */
+const PathResolver = (() => {
+  const isPrefixOf = (prefix, arr) => prefix.length <= arr.length && prefix.every((s, i) => arr[i] === s);
+
+  function resolve(cwd, inputPath) {
+    if (inputPath == null || inputPath === "") return cwd.slice();
+    if (inputPath === "~") return VFS.HOME.slice();
+
+    let base, rest;
+    if (inputPath.startsWith("~/")) { base = VFS.HOME.slice(); rest = inputPath.slice(2); }
+    else if (inputPath.startsWith("/")) { base = []; rest = inputPath.slice(1); }
+    else { base = cwd.slice(); rest = inputPath; }
+
+    const parts = rest.split("/").filter((p) => p !== "");
+    for (const part of parts) {
+      if (part === ".") continue;
+      else if (part === "..") { if (base.length > 0) base.pop(); }
+      else base.push(part);
+    }
+    return base;
+  }
+
+  function display(segments) {
+    if (segments.length === 0) return "/";
+    if (segments.join("/") === VFS.HOME.join("/")) return "~";
+    if (isPrefixOf(VFS.HOME, segments)) {
+      const rest = segments.slice(VFS.HOME.length);
+      return "~" + (rest.length ? "/" + rest.join("/") : "");
+    }
+    return "/" + segments.join("/");
+  }
+
+  const absolute = (segments) => "/" + segments.join("/");
+
+  return { resolve, display, absolute };
+})();
+
+/* =====================================================================
+   MODULE: FILE READER
+   Turns a resolved file node into printable HTML, or a Linux-style
+   error string when the target isn't a readable regular file.
+   ===================================================================== */
+const FileReader_ = (() => {
+  const esc = Utils.escapeHtml;
+
+  function read(node, displayPath) {
+    if (node.kind === "text") {
+      return `<div class="out">${Renderers.fileHeader(displayPath)}<p>${node.lines.map(esc).join("<br>")}</p></div>`;
+    }
+    if (node.kind === "render") {
+      return node.render(displayPath);
+    }
+    return null; // binary handled by caller
+  }
+
+  return { read };
+})();
+
+/* =====================================================================
+   MODULE: DIRECTORY NAVIGATOR
+   Owns `cwd` and implements pwd / ls / cd / tree / cat against the VFS,
+   producing authentic bash-style output and errors.
+   ===================================================================== */
+class DirectoryNavigator {
+  constructor() {
+    this.cwd = VFS.DEFAULT_CWD.slice();
+  }
+
+  promptPath() { return PathResolver.display(this.cwd); }
+
+  pwd() {
+    return `<div class="out">${PathResolver.absolute(this.cwd)}</div>`;
+  }
+
+  cd(arg) {
+    if (!arg) { this.cwd = VFS.HOME.slice(); return null; }
+    if (arg === "-") { return `<div class="out c-red">bash: cd: OLDPWD not set</div>`; }
+    const target = PathResolver.resolve(this.cwd, arg);
+    const node = VFS.getNode(target);
+    if (!node) return `<div class="out c-red">bash: cd: ${Utils.escapeHtml(arg)}: No such file or directory</div>`;
+    if (node.type !== "dir") return `<div class="out c-red">bash: cd: ${Utils.escapeHtml(arg)}: Not a directory</div>`;
+    this.cwd = target;
+    return null;
+  }
+
+  ls(rawArgs) {
+    const args = (rawArgs || "").trim().split(/\s+/).filter(Boolean);
+    const flagTokens = args.filter((a) => a.startsWith("-"));
+    const pathArg = args.find((a) => !a.startsWith("-"));
+    const showAll = flagTokens.some((f) => f.includes("a"));
+    const longForm = flagTokens.some((f) => f.includes("l"));
+
+    const target = pathArg ? PathResolver.resolve(this.cwd, pathArg) : this.cwd;
+    const node = VFS.getNode(target);
+    if (!node) return `<div class="out c-red">ls: cannot access '${Utils.escapeHtml(pathArg)}': No such file or directory</div>`;
+    if (node.type === "file") {
+      const name = pathArg.split("/").filter(Boolean).pop();
+      return `<div class="out">${Utils.escapeHtml(name)}</div>`;
+    }
+
+    let names = Object.keys(node.children).sort((a, b) => {
+      const ad = node.children[a].type === "dir", bd = node.children[b].type === "dir";
+      if (ad !== bd) return ad ? -1 : 1;
+      return a.localeCompare(b);
+    });
+
+    if (names.length === 0) {
+      if (longForm) return `<div class="out dim">total 0</div>`;
+      return `<div class="out dim">(empty)</div>`;
+    }
+
+    if (longForm) {
+      const rows = names.map((n) => {
+        const child = node.children[n];
+        const isDir = child.type === "dir";
+        const perms = isDir ? "drwxr-xr-x" : "-rw-r--r--";
+        const size = isDir ? "4096" : String(1200 + n.length * 37);
+        const label = isDir
+          ? `<span class="c-cyan">${Utils.escapeHtml(n)}/</span>`
+          : `<span class="c-white">${Utils.escapeHtml(n)}</span>`;
+        return `<div>${perms}  1 harish  harish  ${size.padStart(6," ")}  Jul 29 09:41  ${label}</div>`;
+      }).join("");
+      return `<div class="out">${showAll ? `<div>drwxr-xr-x  1 harish  harish     4096  Jul 29 09:41  <span class="c-cyan">.</span></div><div>drwxr-xr-x  1 harish  harish     4096  Jul 29 09:41  <span class="c-cyan">..</span></div>` : ""}${rows}</div>`;
+    }
+
+    const rendered = names.map((n) => {
+      const child = node.children[n];
+      return child.type === "dir"
+        ? `<span class="c-cyan">${Utils.escapeHtml(n)}/</span>`
+        : `<span class="c-white">${Utils.escapeHtml(n)}</span>`;
+    }).join("&nbsp;&nbsp;&nbsp;");
+    const dotEntries = showAll ? `<span class="c-cyan">.</span>&nbsp;&nbsp;&nbsp;<span class="c-cyan">..</span>&nbsp;&nbsp;&nbsp;` : "";
+    return `<div class="out">${dotEntries}${rendered}</div>`;
+  }
+
+  tree(arg) {
+    const target = arg ? PathResolver.resolve(this.cwd, arg) : this.cwd;
+    const node = VFS.getNode(target);
+    if (!node) return `<div class="out c-red">tree: ${Utils.escapeHtml(arg)}: No such file or directory</div>`;
+    if (node.type !== "dir") return `<div class="out c-red">tree: ${Utils.escapeHtml(arg)}: not a directory</div>`;
+
+    const lines = [PathResolver.display(target)];
+    let dirCount = 0, fileCount = 0;
+
+    const walk = (n, prefix) => {
+      const names = Object.keys(n.children).sort((a, b) => {
+        const ad = n.children[a].type === "dir", bd = n.children[b].type === "dir";
+        if (ad !== bd) return ad ? -1 : 1;
+        return a.localeCompare(b);
+      });
+      names.forEach((name, i) => {
+        const isLast = i === names.length - 1;
+        const child = n.children[name];
+        const branch = isLast ? "└── " : "├── ";
+        if (child.type === "dir") {
+          dirCount++;
+          lines.push(prefix + branch + name + "/");
+          walk(child, prefix + (isLast ? "    " : "│   "));
+        } else {
+          fileCount++;
+          lines.push(prefix + branch + name);
+        }
+      });
+    };
+    walk(node, "");
+    lines.push("");
+    lines.push(`${dirCount} directories, ${fileCount} files`);
+    return `<div class="out ascii">${Utils.escapeHtml(lines.join("\n"))}</div>`;
+  }
+
+  cat(arg) {
+    if (!arg) return `<div class="out c-yellow">usage: cat &lt;file&gt;</div>`;
+    const target = PathResolver.resolve(this.cwd, arg);
+    const node = VFS.getNode(target);
+    if (!node) return `<div class="out c-red">cat: ${Utils.escapeHtml(arg)}: No such file or directory</div>`;
+    if (node.type === "dir") return `<div class="out c-red">cat: ${Utils.escapeHtml(arg)}: Is a directory</div>`;
+    if (node.kind === "binary") return `<div class="out c-yellow">cat: ${Utils.escapeHtml(arg)}: Is a binary file.<br><span class="dim">${Utils.escapeHtml(node.hint || "")}</span></div>`;
+    return FileReader_.read(node, PathResolver.display(target));
+  }
+
+  /* used by autocomplete: children of an arbitrary resolved dir */
+  childrenAt(pathArg) {
+    const target = pathArg ? PathResolver.resolve(this.cwd, pathArg) : this.cwd;
+    const node = VFS.getNode(target);
+    return node && node.type === "dir" ? node.children : null;
+  }
+}
+
+/* =====================================================================
+   MODULE: COMMAND REGISTRY
+   ===================================================================== */
+const CommandRegistry = (() => {
+  const registry = new Map();
+  function register(spec) { registry.set(spec.name, spec); }
+  const esc = Utils.escapeHtml;
+  const D = PortfolioData;
+
+  register({
+    name: "help", aliases: ["?"], usage: "help [--all]", description: "List available commands",
+    handler: (args) => {
+      const all = args.includes("--all");
+      const groups = [
+        { title: "navigation", cmds: [
+          ["pwd", "print working directory"],
+          ["ls [-l] [-la] [path]", "list contents of the current (or given) directory"],
+          ["cd [path]", "change directory — supports .. , ~ , / , and relative paths"],
+          ["tree [path]", "show the folder hierarchy from here down"],
+          ["cat <file>", "print a file's contents"],
+        ]},
+        { title: "core", cmds: [
+          ["clear / Ctrl+L", "clear the screen"],
+          ["history", "show your command history"],
+          ["date", "current date & time"],
+          ["echo <text>", "print text back"],
+          ["whoami", "Linux-style profile card"],
+        ]},
+        { title: "shortcuts", cmds: [
+          ["projects", "list all projects (no cd required)"],
+          ["project <n>", "full case study for project n (1-5)"],
+          ["contact", "show contact details"],
+          ["resume", "download / open my resume"],
+          ["github", "open my GitHub profile"],
+          ["linkedin", "open my LinkedIn profile"],
+        ]},
+        { title: "system", cmds: [
+          ["neofetch", "system info banner"],
+          ["theme <green|blue|amber>", "switch color theme"],
+          ["matrix", "toggle matrix rain background"],
+          ["exit", "end the session"],
+        ]},
+      ];
+      let html = `<div class="out"><p class="c-cyan">Available commands${all ? " (full reference)" : ""}:</p>`;
+      groups.forEach((g) => {
+        html += `<p class="dim" style="margin:10px 0 2px;"># ${g.title}</p><div class="help-grid">`;
+        g.cmds.forEach(([cmd, desc]) => { html += `<span class="cmd">${esc(cmd)}</span><span class="desc">${esc(desc)}</span>`; });
+        html += `</div>`;
+      });
+      html += `<p class="dim" style="margin-top:12px;">This portfolio is a real virtual filesystem — navigate it like Linux:</p>
+        <div class="help-example">
+          <span class="c-purple">$</span> cd about<br>
+          <span class="c-purple">$</span> ls<br>
+          <span class="c-purple">$</span> cat about.txt<br>
+          <span class="c-purple">$</span> cd ..<br>
+          <span class="c-purple">$</span> cat skills.txt<br>
+          <span class="c-purple">$</span> cd projects<br>
+          <span class="c-purple">$</span> cat devsecops.txt
+        </div>`;
+      if (!all) html += `<p class="dim">tip: run <span class="c-yellow">help --all</span>, or press <b>Tab</b> to autocomplete commands, folders and files — there are a few hidden commands too 👀</p>`;
+      html += `</div>`;
+      return html;
+    },
+  });
+
+  register({
+    name: "whoami", usage: "whoami", description: "Linux-style profile card",
+    handler: async (_args, term) => {
+      const loading = document.createElement("div");
+      loading.className = "out dim";
+      loading.textContent = "loading user record for uid=1000(harish)...";
+      term.screen.appendChild(loading);
+      term.scrollToEnd();
+      await Utils.sleep(320);
+      loading.remove();
+
+      const { identity } = D;
+      const avatar = identity.avatarUrl
+        ? `<img class="whoami-avatar" src="${identity.avatarUrl}" alt="${esc(identity.name)}" loading="lazy" />`
+        : `<div class="whoami-avatar-fallback" aria-hidden="true"><span>HK</span></div>`;
+
+      const fields = [
+        ["UID", "1000"],
+        ["USERNAME", "harish"],
+        ["HOST", "cloud"],
+        ["ROLE", identity.role],
+        ["STATUS", "Available for Hire"],
+        ["LOCATION", identity.location],
+        ["SHELL", "/bin/bash"],
+        ["HOME", "/home/harish"],
+        ["PWD", PathResolver.absolute(term.nav.cwd)],
+        ["EDITOR", "VS Code"],
+        ["STACK", "AWS • Docker • Kubernetes • Terraform • Jenkins • Git"],
+        ["SPECIALITY", "Cloud Infrastructure • DevSecOps • GitOps"],
+        ["MISSION", "Automating everything that can be automated."],
+        ["THEME", term.theme.charAt(0).toUpperCase() + term.theme.slice(1)],
+        ["GIT BRANCH", "main"],
+        ["SESSION", "Active"],
+        ["UPTIME", Utils.formatUptime(term.uptimeMs())],
+      ];
+
+      const gridId = "wf-" + Math.random().toString(36).slice(2);
+      const wrap = document.createElement("div");
+      wrap.className = "out whoami-wrap";
+      wrap.innerHTML = `
+        <div class="whoami-sep">${"█".repeat(48)}</div>
+        <div class="whoami-body">
+          ${avatar}
+          <div class="whoami-fields">
+            <div class="whoami-name">${esc(identity.name)}</div>
+            <div class="whoami-role">${esc(identity.role)}</div>
+            <div class="whoami-grid" id="${gridId}"></div>
+          </div>
+        </div>
+        <div class="whoami-sep">${"█".repeat(48)}</div>
+      `;
+      term.screen.appendChild(wrap);
+      term.scrollToEnd();
+
+      const grid = wrap.querySelector(`#${gridId}`);
+      for (const [k, v] of fields) {
+        const row = document.createElement("div");
+        row.className = "wf-line";
+        row.style.display = "contents";
+        row.innerHTML = `<span class="k">${esc(k)}</span><span class="v">${esc(v)}</span>`;
+        grid.appendChild(row);
+        term.scrollToEnd();
+        await Utils.sleep(28);
+      }
+      return null;
+    },
+  });
+
+  register({ name: "pwd", usage: "pwd", description: "Print working directory", handler: (_a, term) => term.nav.pwd() });
+  register({ name: "ls", usage: "ls [-l] [-la] [path]", description: "List directory contents", handler: (args, term) => term.nav.ls(args.join(" ")) });
+  register({
+    name: "cd", usage: "cd [path]", description: "Change directory",
+    handler: (args, term) => {
+      const err = term.nav.cd(args[0]);
+      if (err) return err;
+      term.renderPrompt();
+      return null;
+    },
+  });
+  register({ name: "tree", usage: "tree [path]", description: "Show folder hierarchy", handler: (args, term) => term.nav.tree(args[0]) });
+  register({ name: "cat", usage: "cat <file>", description: "Print a file's contents", handler: (args, term) => term.nav.cat(args.join(" ")) });
+
+  register({ name: "clear", usage: "clear", description: "Clear the screen", handler: (_a, term) => { term.clearScreen(); return null; } });
+  register({
+    name: "history", usage: "history", description: "Show command history",
+    handler: (_a, term) => {
+      if (term.history.length === 0) return `<div class="out dim">(no history yet)</div>`;
+      return `<div class="out">${term.history.map((h, i) => `<div>${String(i + 1).padStart(3, " ")}&nbsp; ${esc(h)}</div>`).join("")}</div>`;
+    },
+  });
+  register({ name: "date", usage: "date", description: "Current date & time", handler: () => `<div class="out">${esc(new Date().toString())}</div>` });
+  register({ name: "echo", usage: "echo <text>", description: "Print text back", handler: (args) => `<div class="out">${esc(args.join(" "))}</div>` });
+
+  register({
+    name: "skills", usage: "skills", description: "Quick animated skills overview (bonus shortcut)",
+    handler: () => Renderers.skillsOverviewBlock(),
+  });
+
+  register({
+    name: "resume", usage: "resume", description: "Download / open my resume",
+    handler: async (_args, term) => {
+      const id = term.newOutputBlock();
+      term.appendToBlock(id, `<div>Downloading resume...</div>`);
+      await Utils.sleep(200);
+      const barId = `${id}-bar`;
+      term.appendToBlock(id, `<div style="margin:6px 0;"><span class="boot-bar-track" style="width:240px;"><span class="boot-bar-fill" id="${barId}"></span></span> <span id="${barId}-pct" class="c-green">0%</span></div>`);
+      const fill = document.getElementById(barId);
+      const pct = document.getElementById(`${barId}-pct`);
+      for (let p = 0; p <= 100; p += 20) {
+        if (fill) fill.style.width = p + "%";
+        if (pct) pct.textContent = p + "%";
+        await Utils.sleep(110);
+      }
+      term.appendToBlock(id, `<div class="c-green" style="margin-top:4px;">Opening Resume...</div>`);
+      await Utils.sleep(220);
+
+      const link = D.identity.resumeLink;
+      if (/^https?:\/\//i.test(link)) {
+        window.open(link, "_blank", "noopener");
+      } else {
+        const a = document.createElement("a");
+        a.href = link; a.download = "Harish_Kumar_S_Resume.pdf";
+        document.body.appendChild(a); a.click(); a.remove();
+      }
+      term.appendToBlock(id, `<div class="dim">↳ if nothing happened, <a href="${link}" target="_blank" rel="noopener">open it manually</a></div>`);
+      return null;
+    },
+  });
+
+  register({ name: "github", usage: "github", description: "Open my GitHub profile", handler: () => { window.open(D.identity.github, "_blank"); return `<div class="out">Opening <a href="${D.identity.github}" target="_blank">${esc(D.identity.githubHandle)}</a>...</div>`; } });
+  register({ name: "linkedin", usage: "linkedin", description: "Open my LinkedIn profile", handler: () => { window.open(D.identity.linkedin, "_blank"); return `<div class="out">Opening <a href="${D.identity.linkedin}" target="_blank">${esc(D.identity.linkedinHandle)}</a>...</div>`; } });
+  register({ name: "contact", usage: "contact", description: "Show contact details", handler: () => Renderers.contactBlock() });
+  register({
+    name: "copy email", usage: "copy email", description: "Copy my email to clipboard",
+    handler: async () => {
+      const ok = await Utils.copyToClipboard(D.identity.email);
+      return `<div class="out ${ok ? "c-green" : "c-yellow"}">${ok ? `Copied ${esc(D.identity.email)} to clipboard ✓` : `Couldn't access clipboard — email is ${esc(D.identity.email)}`}</div>`;
+    },
+  });
+
+  register({ name: "projects", usage: "projects", description: "List all projects", handler: () => Renderers.projectListBlock() });
+  register({
+    name: "project", usage: "project <n>", description: "Full case study for project n (1-5)",
+    handler: (args) => {
+      const n = parseInt(args[0], 10);
+      const p = D.projects.find((pr) => pr.id === n);
+      if (!p) return `<div class="out c-red">No project #${esc(args[0] || "")} found. Try: <span class="c-yellow">projects</span></div>`;
+      return Renderers.projectDetailBlock(p);
+    },
+  });
+
+  register({
+    name: "neofetch", usage: "neofetch", description: "System info banner",
+    handler: (_args, term) => {
+      const { art, rowsTemplate } = Renderers.neofetchBlock();
+      const rows = rowsTemplate.replace("__UPTIME__", Utils.formatUptime(term.uptimeMs())).replace("__THEME__", term.theme.charAt(0).toUpperCase() + term.theme.slice(1));
+      return `<div class="out"><div style="display:flex; gap:28px; flex-wrap:wrap;"><pre class="ascii a-cyan">${esc(art)}</pre><pre class="ascii">${rows}</pre></div></div>`;
+    },
+  });
+
+  register({
+    name: "theme", usage: "theme <green|blue|amber>", description: "Switch color theme",
+    handler: (args, term) => {
+      const t = (args[0] || "").toLowerCase();
+      if (!["green", "blue", "amber"].includes(t)) return `<div class="out c-yellow">usage: theme &lt;green|blue|amber&gt;</div>`;
+      term.setTheme(t);
+      return `<div class="out c-green">Theme switched to '${t}'.</div>`;
+    },
+  });
+
+  register({
+    name: "matrix", usage: "matrix", description: "Toggle matrix rain background",
+    handler: (_args, term) => { const on = term.toggleMatrix(); return `<div class="out c-green">Matrix rain ${on ? "enabled" : "disabled"}.</div>`; },
+  });
+
+  register({
+    name: "exit", usage: "exit", description: "End the session",
+    handler: (_args, term) => { term.lockInput(); return `<div class="out c-red">Session closed.<br><span class="dim">Refresh to reconnect.</span></div>`; },
+  });
+
+  /* ---- easter eggs (hidden from help) ---- */
+  register({ name: "sudo hire-me", usage: "sudo hire-me", description: "🥚", hidden: true,
+    handler: () => `<div class="out c-green">[sudo] password for recruiter: ****<br>Permission granted.<br><b class="c-cyan">Congratulations. You just hired a DevOps Engineer.</b></div>` });
+  register({ name: "sudo rm -rf /", usage: "sudo rm -rf /", description: "🥚", hidden: true,
+    handler: () => `<div class="out c-yellow">Nice try 🙂<br>This portfolio is protected by Kubernetes.</div>` });
+  register({ name: "hack", usage: "hack", description: "🥚", hidden: true,
+    handler: () => `<div class="out c-red">Access denied.<br>CloudTrail has already logged your IP.</div>` });
+  register({ name: "coffee", usage: "coffee", description: "🥚", hidden: true,
+    handler: () => `<div class="out">Brewing coffee<span class="dim">...</span> ☕<br><span class="c-green">Deployment success rate increased.</span></div>` });
+  register({ name: "docker run life", usage: "docker run life", description: "🥚", hidden: true,
+    handler: () => `<div class="out">Unable to find image 'life:latest' locally<br>latest: Pulling from library/life<br>Container started...<br>Learning...<br>Building...<br>Growing...<br><span class="c-green">Status: running indefinitely</span></div>` });
+  register({ name: "npm install confidence", usage: "npm install confidence", description: "🥚", hidden: true,
+    handler: () => `<div class="out">added 1 package in 0.4s<br><span class="c-green">Confidence installed successfully.</span></div>` });
+  register({ name: "fortune", usage: "fortune", description: "🥚", hidden: true,
+    handler: () => `<div class="out c-cyan">${esc(Utils.randomOf(D.fortunes))}</div>` });
+  register({ name: "motivation", usage: "motivation", description: "🥚", hidden: true,
+    handler: () => `<div class="out c-cyan">${esc(Utils.randomOf(D.motivations))}</div>` });
+  register({
+    name: "deploy", usage: "deploy", description: "🥚", hidden: true,
+    handler: async (_args, term) => {
+      const id = term.newOutputBlock();
+      const steps = ["Building image...........", "Pushing to registry......", "Running SonarQube scan...", "Scanning image (Trivy)...", "Applying Helm chart......", "Rolling out pods........."];
+      for (const s of steps) { term.appendToBlock(id, `<div>${esc(s)} <span class="c-green">[OK]</span></div>`); await Utils.sleep(240); }
+      term.appendToBlock(id, `<div class="c-green" style="margin-top:6px;">✔ Deployment successful — 0 downtime, 6/6 pods ready.</div>`);
+      return null;
+    },
+  });
+  register({
+    name: "kubectl get pods", usage: "kubectl get pods", description: "🥚", hidden: true,
+    handler: () => `<div class="out"><table class="tty">
+      <tr><th>NAME</th><th>READY</th><th>STATUS</th><th>RESTARTS</th><th>AGE</th></tr>
+      <tr><td>portfolio-frontend-7d8f9c-2xk4q</td><td>1/1</td><td class="c-green">Running</td><td>0</td><td>14d</td></tr>
+      <tr><td>auth-service-5b6b7d-9pl2r</td><td>1/1</td><td class="c-green">Running</td><td>1</td><td>21d</td></tr>
+      <tr><td>todo-service-6c9d4f-7mn1x</td><td>1/1</td><td class="c-green">Running</td><td>0</td><td>21d</td></tr>
+      <tr><td>savings-service-8a2e1b-3qw8z</td><td>1/1</td><td class="c-green">Running</td><td>0</td><td>21d</td></tr>
+      <tr><td>argocd-server-59f7c8-4rt6y</td><td>1/1</td><td class="c-green">Running</td><td>0</td><td>90d</td></tr>
+      <tr><td>prometheus-server-0</td><td>1/1</td><td class="c-green">Running</td><td>2</td><td>90d</td></tr>
+    </table></div>` });
+  register({
+    name: "terraform apply", usage: "terraform apply", description: "🥚", hidden: true,
+    handler: async (_args, term) => {
+      const id = term.newOutputBlock();
+      term.appendToBlock(id, `<div class="dim">Terraform will perform the following actions:</div>`);
+      await Utils.sleep(200);
+      term.appendToBlock(id, `<div><span class="c-green">+</span> module.vpc.aws_vpc.main will be created</div><div><span class="c-green">+</span> module.eks.aws_eks_cluster.this will be created</div><div><span class="c-green">+</span> module.rds.aws_db_instance.primary will be created</div>`);
+      await Utils.sleep(300);
+      term.appendToBlock(id, `<div class="dim" style="margin-top:6px;">Plan: 24 to add, 0 to change, 0 to destroy.</div>`);
+      await Utils.sleep(500);
+      term.appendToBlock(id, `<div class="c-green" style="margin-top:6px;">Apply complete! Resources: 24 added, 0 changed, 0 destroyed.</div>`);
+      return null;
+    },
+  });
+  register({ name: "aws s3 ls", usage: "aws s3 ls", description: "🥚", hidden: true,
+    handler: () => `<div class="out">2026-06-02 09:14:03&nbsp; harish-tf-remote-state<br>2026-05-11 17:02:41&nbsp; harish-devsecops-artifacts<br>2026-04-20 08:55:12&nbsp; harish-portfolio-assets<br>2026-02-18 12:31:09&nbsp; harish-cloudtrail-logs</div>` });
+  register({ name: "git status", usage: "git status", description: "🥚", hidden: true,
+    handler: () => `<div class="out">On branch main<br>Your branch is up to date with 'origin/main'.<br><br>nothing to commit, working tree clean</div>` });
+  register({ name: "git log", usage: "git log", description: "🥚", hidden: true,
+    handler: () => `<div class="out">
+<span class="c-yellow">commit 9f1a3c2</span> (HEAD -&gt; main, origin/main)<br>Author: Harish Kumar S<br>&nbsp;&nbsp;&nbsp;&nbsp;fix: reduce Jenkins pipeline runtime by parallelizing scan stages<br><br>
+<span class="c-yellow">commit 6e7bd41</span><br>Author: Harish Kumar S<br>&nbsp;&nbsp;&nbsp;&nbsp;feat: add Trivy image scanning gate to CI/CD pipeline<br><br>
+<span class="c-yellow">commit 4ab019c</span><br>Author: Harish Kumar S<br>&nbsp;&nbsp;&nbsp;&nbsp;feat: migrate manual EC2 provisioning to Terraform modules
+</div>` });
+
+  return {
+    all: () => registry,
+    get: (name) => registry.get(name),
+    names: () => Array.from(registry.keys()),
+    visibleNames: () => Array.from(registry.values()).filter((s) => !s.hidden).map((s) => s.name),
+  };
+})();
+
+/* =====================================================================
+   MODULE: PARSER
+   ===================================================================== */
+const Parser = (() => {
+  const normalize = (raw) => raw.trim().replace(/\s+/g, " ");
+
+  function parse(raw) {
+    const input = normalize(raw);
+    if (input === "") return { spec: null, args: [], input };
+    const lower = input.toLowerCase();
+
+    let spec = CommandRegistry.get(lower);
+    if (spec) return { spec, args: [], input };
+
+    const tokens = lower.split(" ");
+    for (let len = tokens.length - 1; len >= 1; len--) {
+      const prefix = tokens.slice(0, len).join(" ");
+      spec = CommandRegistry.get(prefix);
+      if (spec) {
+        const argTokens = input.split(" ").slice(len);
+        return { spec, args: argTokens, input };
+      }
+    }
+
+    const first = tokens[0];
+    spec = CommandRegistry.get(first);
+    if (spec) {
+      const argTokens = input.split(" ").slice(1);
+      return { spec, args: argTokens, input };
+    }
+    return { spec: null, args: [], input };
+  }
+
+  function suggest(input) {
+    const lower = input.toLowerCase().split(" ")[0];
+    const candidates = CommandRegistry.visibleNames().map((n) => n.split(" ")[0]);
+    let best = null, bestDist = Infinity;
+    for (const c of candidates) {
+      const d = Utils.levenshtein(lower, c);
+      if (d < bestDist) { bestDist = d; best = c; }
+    }
+    return bestDist <= 2 ? best : null;
+  }
+
+  return { parse, suggest, normalize };
+})();
+
+/* =====================================================================
+   MODULE: HISTORY MANAGER
+   ===================================================================== */
+class HistoryManager {
+  constructor() { this.items = []; this.pos = -1; }
+  push(cmd) { this.items.push(cmd); this.pos = this.items.length; }
+  prev() { if (this.items.length === 0) return null; this.pos = Math.max(0, this.pos - 1); return this.items[this.pos] ?? null; }
+  next() { if (this.items.length === 0) return ""; this.pos = Math.min(this.items.length, this.pos + 1); return this.items[this.pos] ?? ""; }
+  get length() { return this.items.length; }
+}
+
+/* =====================================================================
+   MODULE: AUTOCOMPLETE ENGINE
+   Filesystem-aware: completes command names for the first token, and
+   folder/file names (from the live VFS, relative to cwd) for the
+   second token of cd / ls / cat / tree.
+   ===================================================================== */
+const AutocompleteEngine = (() => {
+  const FS_AWARE_CMDS = new Set(["cd", "ls", "cat", "tree"]);
+
+  function splitLastSegment(token) {
+    const idx = token.lastIndexOf("/");
+    if (idx === -1) return { dirPart: "", prefix: token };
+    return { dirPart: token.slice(0, idx), prefix: token.slice(idx + 1) };
+  }
+
+  function candidatesFor(cmd, token, nav) {
+    const { dirPart, prefix } = splitLastSegment(token);
+    const children = nav.childrenAt(dirPart || "");
+    if (!children) return [];
+    let names = Object.keys(children);
+    if (cmd === "cd") names = names.filter((n) => children[n].type === "dir");
+    if (cmd === "cat") names = names.filter((n) => children[n].type === "file");
+    return names
+      .filter((n) => n.toLowerCase().startsWith(prefix.toLowerCase()))
+      .map((n) => (dirPart ? dirPart + "/" : "") + n + (children[n].type === "dir" ? "/" : ""));
+  }
+
+  function suggestions(inputRaw, nav) {
+    const trimmed = inputRaw;
+    const tokens = trimmed.split(" ");
+    if (tokens.length <= 1) {
+      const partial = (tokens[0] || "").toLowerCase();
+      if (!partial) return [];
+      return CommandRegistry.visibleNames().filter((n) => n.startsWith(partial));
+    }
+    const cmd = tokens[0].toLowerCase();
+    if (!FS_AWARE_CMDS.has(cmd)) return [];
+    const lastToken = tokens[tokens.length - 1];
+    return candidatesFor(cmd, lastToken, nav);
+  }
+
+  /** single best inline ghost completion (for the faint preview text) */
+  function ghostFor(inputRaw, nav) {
+    const matches = suggestions(inputRaw, nav);
+    if (matches.length === 0) return "";
+    const tokens = inputRaw.split(" ");
+    if (tokens.length <= 1) {
+      const shortest = matches.slice().sort((a, b) => a.length - b.length)[0];
+      return shortest;
+    }
+    const head = tokens.slice(0, -1).join(" ");
+    const best = matches.slice().sort((a, b) => a.length - b.length)[0];
+    return `${head} ${best}`;
+  }
+
+  return { suggestions, ghostFor };
+})();
+
+/* =====================================================================
+   MODULE: MATRIX RAIN
+   ===================================================================== */
+const MatrixRain = (() => {
+  const canvas = document.getElementById("matrix-canvas");
+  const ctx = canvas.getContext("2d");
+  let raf = null, cols = [];
+  const chars = "01アイウエオカキクケコ$#@&%".split("");
+
+  function resize() {
+    canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+    const fontSize = 15;
+    cols = new Array(Math.floor(canvas.width / fontSize)).fill(0);
+  }
+  function frame() {
+    ctx.fillStyle = "rgba(9,9,9,0.12)";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--green").trim() || "#39d97a";
+    ctx.font = "15px monospace";
+    cols.forEach((y, i) => {
+      const text = chars[Math.floor(Math.random() * chars.length)];
+      ctx.fillText(text, i * 15, y);
+      if (y > canvas.height && Math.random() > 0.975) cols[i] = 0; else cols[i] = y + 15;
+    });
+    raf = requestAnimationFrame(frame);
+  }
+  function setActive(on) {
+    if (on) { canvas.style.display = "block"; resize(); if (!raf) raf = requestAnimationFrame(frame); }
+    else { canvas.style.display = "none"; if (raf) cancelAnimationFrame(raf); raf = null; ctx.clearRect(0, 0, canvas.width, canvas.height); }
+  }
+  window.addEventListener("resize", () => { if (canvas.style.display === "block") resize(); });
+  return { setActive };
+})();
+
+/* =====================================================================
+   MODULE: TERMINAL ENGINE
+   ===================================================================== */
+class TerminalEngine {
+  constructor() {
+    this.screen = document.getElementById("screen");
+    this.input = document.getElementById("cmd-input");
+    this.ghost = document.getElementById("ghost");
+    this.promptLabel = document.getElementById("prompt-label");
+    this.uptimeEl = document.getElementById("tb-uptime");
+    this.themeEl = document.getElementById("tb-theme");
+
+    this.nav = new DirectoryNavigator();
+    this.historyMgr = new HistoryManager();
+    this.locked = false;
+    this.startTime = Date.now();
+    this.matrixOn = false;
+    this.blockCounter = 0;
+    this.theme = "green";
+
+    this.renderPrompt();
+    this.bindEvents();
+    setInterval(() => this.updateUptime(), 1000);
+  }
+
+  get history() { return this.historyMgr.items; }
+
+  uptimeMs() { return Date.now() - this.startTime; }
+  updateUptime() { this.uptimeEl.textContent = Utils.formatUptime(this.uptimeMs()); }
+
+  renderPrompt() {
+    this.promptLabel.innerHTML =
+      `<span class="p-user">harish</span><span class="p-at">@</span><span class="p-host">cloud</span>:<span class="p-path">${Utils.escapeHtml(this.nav.promptPath())}</span><span class="p-dollar">$</span>&nbsp;`;
+    const titlePath = document.querySelector(".tb-title");
+    if (titlePath) titlePath.innerHTML = `<b>harish@cloud</b>: ${Utils.escapeHtml(this.nav.promptPath())} — 80x24`;
+  }
+
+  print(html) {
+    const div = document.createElement("div");
+    div.innerHTML = html;
+    this.screen.appendChild(div);
+    this.scrollToEnd();
+  }
+
+  printEcho(commandText) {
+    const div = document.createElement("div");
+    div.className = "line echo";
+    div.innerHTML = `<span class="prompt-seg">harish@cloud</span>:<span class="path-seg">${Utils.escapeHtml(this.nav.promptPath())}</span>$ ${Utils.escapeHtml(commandText)}`;
+    this.screen.appendChild(div);
+    this.scrollToEnd();
+  }
+
+  newOutputBlock() {
+    this.blockCounter += 1;
+    const id = `blk-${this.blockCounter}`;
+    const div = document.createElement("div");
+    div.className = "out"; div.id = id;
+    this.screen.appendChild(div);
+    this.scrollToEnd();
+    return id;
+  }
+  appendToBlock(id, html) { const el = document.getElementById(id); if (el) el.insertAdjacentHTML("beforeend", html); this.scrollToEnd(); }
+  replaceBlock(id, html) { const el = document.getElementById(id); if (el) el.innerHTML = html; this.scrollToEnd(); }
+
+  clearScreen() { this.screen.innerHTML = ""; }
+  scrollToEnd() { this.screen.scrollTop = this.screen.scrollHeight; }
+
+  lockInput() { this.locked = true; this.input.disabled = true; this.input.placeholder = ""; }
+
+  setTheme(t) {
+    this.theme = t;
+    if (t === "green") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", t);
+    if (this.themeEl) this.themeEl.textContent = t.charAt(0).toUpperCase() + t.slice(1);
+  }
+  cycleTheme() {
+    const order = ["green", "blue", "amber"];
+    const next = order[(order.indexOf(this.theme) + 1) % order.length];
+    this.setTheme(next);
+    this.print(`<div class="out c-green">Theme switched to '${next}'.</div>`);
+  }
+  toggleMatrix() {
+    this.matrixOn = !this.matrixOn;
+    MatrixRain.setActive(this.matrixOn);
+    const btn = document.getElementById("btn-matrix");
+    if (btn) btn.textContent = this.matrixOn ? "matrix: on" : "matrix";
+    return this.matrixOn;
+  }
+
+  async runInitial(cmd) { await this.execute(cmd, { silentEcho: true }); }
+
+  async execute(raw, opts = {}) {
+    if (!opts.silentEcho) this.printEcho(raw);
+    if (raw.trim() === "") return;
+
+    this.historyMgr.push(raw.trim());
+    const { spec, args } = Parser.parse(raw);
+
+    if (!spec) {
+      const suggestion = Parser.suggest(raw.trim());
+      this.print(`<div class="out c-red">command not found: ${Utils.escapeHtml(raw.trim().split(" ")[0])}${
+        suggestion ? `<br><span class="dim">Did you mean '<b class="c-yellow">${Utils.escapeHtml(suggestion)}</b>'?</span>` : `<br><span class="dim">type 'help' to see available commands</span>`
+      }</div>`);
+      return;
+    }
+    try {
+      const result = await spec.handler(args, this);
+      if (result) this.print(result);
+    } catch (err) {
+      this.print(`<div class="out c-red">internal error: ${Utils.escapeHtml(String(err && err.message ? err.message : err))}</div>`);
+    }
+  }
+
+  bindEvents() {
+    this.input.addEventListener("keydown", (e) => this.onKeyDown(e));
+    this.input.addEventListener("input", () => this.updateGhost());
+    document.addEventListener("keydown", (e) => { if (e.ctrlKey && (e.key === "l" || e.key === "L")) { e.preventDefault(); this.clearScreen(); } });
+    this.screen.addEventListener("click", () => this.input.focus());
+    document.getElementById("terminal").addEventListener("click", () => this.input.focus());
+  }
+
+  updateGhost() {
+    const val = this.input.value;
+    if (!val) { this.ghost.textContent = ""; return; }
+    const g = AutocompleteEngine.ghostFor(val, this.nav);
+    this.ghost.textContent = g && g.toLowerCase() !== val.toLowerCase() ? g : "";
+  }
+
+  onKeyDown(e) {
+    if (this.locked) { e.preventDefault(); return; }
+
+    if (e.key === "Enter") {
+      e.preventDefault();
+      const val = this.input.value;
+      this.input.value = ""; this.ghost.textContent = "";
+      this.execute(val);
+      return;
+    }
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const val = this.input.value;
+      if (!val.trim()) return;
+      const matches = AutocompleteEngine.suggestions(val, this.nav);
+      if (matches.length === 1) {
+        const tokens = val.split(" ");
+        tokens[tokens.length - 1] = matches[0];
+        this.input.value = tokens.join(" ") + (tokens.length === 1 ? " " : "");
+      } else if (matches.length > 1) {
+        this.print(`<div class="out dim">${matches.map(Utils.escapeHtml).join("&nbsp;&nbsp; ")}</div>`);
+      }
+      this.updateGhost();
+      return;
+    }
+    if (e.key === "ArrowRight" && this.input.selectionStart === this.input.value.length && this.ghost.textContent) {
+      this.input.value = this.ghost.textContent; this.ghost.textContent = ""; return;
+    }
+    if (e.key === "ArrowUp") { e.preventDefault(); const v = this.historyMgr.prev(); if (v !== null) this.input.value = v; this.updateGhost(); return; }
+    if (e.key === "ArrowDown") { e.preventDefault(); this.input.value = this.historyMgr.next(); this.updateGhost(); return; }
+  }
+}
+
+/* =====================================================================
+   MODULE: BOOT SEQUENCE
+   Three phases, all skippable at any point via the skip button:
+     1. Boot log       — "Initializing Harish Cloud Machine..." etc.
+     2. SSH simulation — auto-typed `ssh harish@cloud`, connect banner,
+                          welcome message, last-login line.
+     3. Terminal opens — hands off to TerminalEngine.
+   No passwords, keys, IPs, or hacker-style effects — just a clean,
+   realistic "logging into my own cloud box" feel.
+   ===================================================================== */
+const BootSequence = (() => {
+  const logEl = document.getElementById("boot-log");
+  const bootScreen = document.getElementById("boot-screen");
+  const terminalEl = document.getElementById("terminal");
+  const skipBtn = document.getElementById("boot-skip");
+
+  const RULE = "--------------------------------";
+
+  const HARISH_ART =
+`██╗  ██╗ █████╗ ██████╗ ██╗███████╗██╗  ██╗
+██║  ██║██╔══██╗██╔══██╗██║██╔════╝██║  ██║
+███████║███████║██████╔╝██║███████╗███████║
+██╔══██║██╔══██║██╔══██╗██║╚════██║██╔══██║
+██║  ██║██║  ██║██║  ██║██║███████║██║  ██║
+╚═╝  ╚═╝╚═╝  ╚═╝╚═╝  ╚═╝╚═╝╚══════╝╚═╝  ╚═╝`;
+
+  const steps = [
+    { text: RULE, cls: "boot-dim" },
+    { text: "Initializing Harish Cloud Machine...", cls: "boot-dim" },
+    { text: "Starting system services", ok: true },
+    { text: "Loading terminal environment", ok: true },
+    { text: "Connecting to cloud instance", ok: true },
+    { text: "Mounting portfolio filesystem", ok: true },
+    { text: "System ready.", cls: "boot-ok" },
+    { text: RULE, cls: "boot-dim" },
+  ];
+
+  function lineHTML(step) {
+    if (step.ok) return `<span class="boot-ok">[ OK ]</span> ${step.text}`;
+    return `<span class="${step.cls || ""}">${step.text}</span>`;
+  }
+
+  function appendLine(html) {
+    const div = document.createElement("div");
+    div.className = "boot-line";
+    div.innerHTML = html;
+    logEl.appendChild(div);
+    return div;
+  }
+
+  /** Types `text` character-by-character into a line, with a blinking
+   *  cursor at the end, to simulate a real command being typed live. */
+  async function typeLine(prefixHTML, text, opts = {}) {
+    const div = document.createElement("div");
+    div.className = "ssh-line";
+    logEl.appendChild(div);
+    const cursor = `<span class="ssh-cursor"></span>`;
+    let shown = "";
+    for (let i = 0; i <= text.length; i++) {
+      shown = text.slice(0, i);
+      div.innerHTML = `${prefixHTML}${Utils.escapeHtml(shown)}${cursor}`;
+      if (opts.skipped && opts.skipped()) { div.innerHTML = `${prefixHTML}${Utils.escapeHtml(text)}`; return div; }
+      await Utils.sleep(opts.speed || 55);
+    }
+    await Utils.sleep(180);
+    div.innerHTML = `${prefixHTML}${Utils.escapeHtml(text)}`;
+    return div;
+  }
+
+  async function runSshSimulation(isSkipped) {
+    // Blank line for breathing room after the boot rule.
+    appendLine("&nbsp;");
+
+    // Step 1: the command is "typed" as if the user/recruiter just hit enter on it.
+    await typeLine(`<span class="c-green">harish@local</span><span class="dim">:~$ </span>`, "ssh harish@cloud", { speed: 65, skipped: isSkipped });
+    await Utils.sleep(isSkipped() ? 0 : 320);
+
+    // Step 2: connection + welcome banner.
+    const connectLine = appendLine(`<span class="dim">Connecting to harish@cloud...</span>`);
+    connectLine.style.opacity = "0";
+    requestAnimationFrame(() => { connectLine.style.transition = "opacity .25s"; connectLine.style.opacity = "1"; });
+    await Utils.sleep(isSkipped() ? 0 : 700);
+
+    const welcomeLine = appendLine(`<span class="c-cyan">Welcome to Harish Cloud Terminal 🚀</span>`);
+    welcomeLine.style.opacity = "0";
+    requestAnimationFrame(() => { welcomeLine.style.transition = "opacity .25s"; welcomeLine.style.opacity = "1"; });
+    await Utils.sleep(isSkipped() ? 0 : 340);
+
+    // HARISH name banner, same ASCII style used by `neofetch` inside the terminal.
+    const artLine = appendLine(`<pre class="ascii a-cyan" style="font-size:11px; margin:10px 0 2px;">${Utils.escapeHtml(HARISH_ART)}</pre>`);
+    artLine.style.opacity = "0";
+    requestAnimationFrame(() => { artLine.style.transition = "opacity .3s"; artLine.style.opacity = "1"; });
+    await Utils.sleep(isSkipped() ? 0 : 430);
+
+    const lastLoginLine = appendLine(`<span class="boot-dim">Last login: Wed Jul 29 2026</span>`);
+    lastLoginLine.style.opacity = "0";
+    requestAnimationFrame(() => { lastLoginLine.style.transition = "opacity .25s"; lastLoginLine.style.opacity = "1"; });
+    await Utils.sleep(isSkipped() ? 0 : 360);
+
+    // Step 3: final prompt line, shown briefly before handing off to the
+    // real interactive terminal (which renders its own live prompt).
+    const promptLine = appendLine(`<span class="c-green">harish</span><span class="dim">@</span><span class="c-cyan">cloud</span><span class="dim">:~$</span> <span class="ssh-cursor"></span>`);
+    promptLine.style.opacity = "0";
+    requestAnimationFrame(() => { promptLine.style.transition = "opacity .25s"; promptLine.style.opacity = "1"; });
+    await Utils.sleep(isSkipped() ? 250 : 600);
+  }
+
+  async function run() {
+    let skipped = false;
+    const isSkipped = () => skipped;
+    const onSkip = () => { skipped = true; };
+    skipBtn.addEventListener("click", onSkip);
+
+    // Phase 1: boot log.
+    for (const step of steps) {
+      if (skipped) break;
+      appendLine(lineHTML(step));
+      await Utils.sleep(skipped ? 0 : 220);
+    }
+    await Utils.sleep(skipped ? 0 : 200);
+
+    // Phase 2: fake SSH login simulation.
+    await runSshSimulation(isSkipped);
+
+    skipBtn.removeEventListener("click", onSkip);
+    bootScreen.classList.add("hidden");
+    terminalEl.style.display = "flex";
+    return skipped;
+  }
+
+  return { run };
+})();
+
+/* =====================================================================
+   MODULE: APP BOOTSTRAP
+   ===================================================================== */
+(async function init() {
+  await BootSequence.run();
+
+  const term = new TerminalEngine();
+  window.__term = term;
+
+  document.getElementById("btn-theme").addEventListener("click", () => term.cycleTheme());
+  document.getElementById("btn-matrix").addEventListener("click", () => {
+    const on = term.toggleMatrix();
+    term.print(`<div class="out c-green">Matrix rain ${on ? "enabled" : "disabled"}.</div>`);
+  });
+
+  term.print(`<div class="out">
+    <p>Type <b class="c-yellow">help</b> to see available commands, or <b class="c-yellow">whoami</b> to start with who I am.</p>
+    <p class="dim">This is a real virtual filesystem — try <b class="c-yellow">cd about</b> then <b class="c-yellow">ls</b> then <b class="c-yellow">cat about.txt</b>.</p>
+    <p class="dim">Tab autocompletes files &amp; folders too · ↑/↓ browse history · Ctrl+L clears the screen</p>
+  </div>`);
+  await term.runInitial("neofetch");
+  term.input.focus();
+
+  const observer = new MutationObserver(() => {
+    document.querySelectorAll(".skillbar-fill:not([data-done])").forEach((el) => {
+      el.setAttribute("data-done", "1");
+      requestAnimationFrame(() => { el.style.width = el.dataset.target + "%"; });
+    });
+  });
+  observer.observe(document.getElementById("screen"), { childList: true, subtree: true });
+})();
+</script>
+</body>
+</html>
