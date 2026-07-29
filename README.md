@@ -4,7 +4,7 @@ A personal portfolio that behaves like a real Linux terminal — not a website w
 
 **[🚀 Live Demo →](https://harishkumar-74.github.io/portfolio/)**
 
-![status](https://img.shields.io/badge/status-active-39d97a) ![made with](https://img.shields.io/badge/made%20with-HTML%2FCSS%2FJS-5ce1e6)
+![status](https://img.shields.io/badge/status-active-39d97a) ![made with](https://img.shields.io/badge/made%20with-HTML%2FCSS%2FJS-5ce1e6) ![Responsive](https://img.shields.io/badge/Responsive-Yes-blue) ![Theme](https://img.shields.io/badge/Theme-Linux%20Terminal-8A2BE2)
 
 ---
 
